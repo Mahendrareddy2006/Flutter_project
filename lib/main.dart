@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:learning_app/instructor/discussion_screen.dart';
+import 'package:learning_app/auth/login_screen.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 
@@ -18,15 +18,17 @@ class MyApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    
     final user = Supabase.instance.client.auth.currentUser;
-
+    final studentId = user?.id ?? '';
     return MaterialApp(
-      home: user == null
-          ? const Scaffold(body: Center(child: Text("Not logged in")))
-          : DiscussionPage(
-              groupId: '4e52dfca-1f94-42cf-93b6-04fd20ee212d',       
-              instructorId: user.id,          
-            ),
+      title: 'Learning App',
+      debugShowCheckedModeBanner: false,
+      theme: ThemeData(
+        primarySwatch: Colors.deepOrange,
+        brightness: Brightness.light,
+      ),
+      home: LoginScreen()
     );
   }
 }

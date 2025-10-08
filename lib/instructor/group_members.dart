@@ -43,7 +43,7 @@ class GroupMembersPage extends StatelessWidget {
               final memberStudentId = member['student_id'] ?? "";
               return ListTile(
                 leading: const Icon(Icons.person, color: Colors.deepOrange),
-                title: Text(memberName, style: const TextStyle(fontSize: 16)),
+                title: Text(memberName, style:  TextStyle(fontSize: 16,color: Colors.black)),
                 onTap: () {
                   Navigator.push(
                     context,

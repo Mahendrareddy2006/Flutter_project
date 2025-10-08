@@ -93,52 +93,61 @@ class _RegisterScreenState extends State<RegisterScreen>
   }
 
   /// Register and send verification email
-  Future<void> _register() async {
-    setState(() => _loading = true);
+Future<void> _register() async {
+  setState(() => _loading = true);
 
-    try {
-      final supabase = Supabase.instance.client;
+  try {
+    final supabase = Supabase.instance.client;
 
-      final response = await supabase.auth.signUp(
-        email: _emailController.text.trim().toLowerCase(),
-        password: _passwordController.text.trim(),
-        data: {
-          "role": _selectedRole,
-          if (_selectedRole == "student")
-            "student_id": _studentIdController.text.trim(),
-        },
+    final response = await supabase.auth.signUp(
+      email: _emailController.text.trim().toLowerCase(),
+      password: _passwordController.text.trim(),
+      data: {
+        "role": _selectedRole,
+        "name": usernameController.text.trim(),
+        if (_selectedRole == "student")
+          "student_id": _studentIdController.text.trim(),
+      },
+    );
+
+    final user = response.user;
+
+    if (user != null) {
+      // ✅ Immediately upsert into profiles
+      await supabase.from('profiles').upsert({
+        'id': user.id,
+        'name': usernameController.text.trim(),
+        'role': _selectedRole,
+        if (_selectedRole == "student")
+          'student_id': _studentIdController.text.trim(),
+      });
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text("Check your email to verify your account.")),
       );
 
-      if (response.user == null) {
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text("Check your email to verify your account."),
-            ),
-          );
-          Navigator.pushReplacement(
-            context,
-            MaterialPageRoute(builder: (_) => const LoginScreen()),
-          );
-        }
-        return;
-      }
-    } on AuthException catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text("Auth error: ${e.message}")),
-        );
-      }
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text("Unexpected error: $e")),
-        );
-      }
-    } finally {
-      setState(() => _loading = false);
+      Navigator.pushReplacement(
+        context,
+        MaterialPageRoute(builder: (_) => const LoginScreen()),
+      );
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text("Registration failed. Try again.")),
+      );
     }
+  } on AuthException catch (e) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text("Auth error: ${e.message}")),
+    );
+  } catch (e) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text("Unexpected error: $e")),
+    );
+  } finally {
+    setState(() => _loading = false);
   }
+}
+
 
   @override
   Widget build(BuildContext context) {
@@ -291,10 +300,11 @@ class _RegisterScreenState extends State<RegisterScreen>
                     : () async {
                         await saveLocalData();
                         await _register();
-                        Navigator.pushReplacement(
+                        Navigator.pushAndRemoveUntil(
                           context,
                           MaterialPageRoute(
                               builder: (context) => const LoginScreen()),
+                          (route) => false,
                         );
                         ScaffoldMessenger.of(context).showSnackBar(
                           const SnackBar(

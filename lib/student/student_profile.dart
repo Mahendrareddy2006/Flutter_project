@@ -159,7 +159,12 @@ class _ProfilePageState extends State<ProfilePage> {
                         side: BorderSide(color: Colors.red.shade100),
                       ),
                       onPressed: () {
-                        Navigator.push(context, MaterialPageRoute(builder: (context)=>LoginScreen()));
+                        Navigator.pushAndRemoveUntil(
+  context,
+  MaterialPageRoute(builder: (context) => const LoginScreen()),
+  (route) => false, // This removes all previous routes
+);
+
                       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("Logged out!")));
                       },
                     ),

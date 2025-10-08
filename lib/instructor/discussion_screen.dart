@@ -83,16 +83,21 @@ class _InstructorDiscussionPageState extends State<DiscussionPage> {
     }
   }
 
-  String formatDate(dynamic dt) {
-    if (dt == null) return '';
-    try {
-      final date = DateTime.parse(dt.toString());
-      return "${date.year}-${date.month.toString().padLeft(2,'0')}-${date.day.toString().padLeft(2,'0')} "
-          "${date.hour.toString().padLeft(2,'0')}:${date.minute.toString().padLeft(2,'0')}";
-    } catch (_) {
-      return dt.toString();
-    }
+String formatDate(dynamic dt) {
+  if (dt == null) return '';
+  final raw = dt.toString();
+  // If the string is too short or empty, just return it as is!
+  if (raw.trim().isEmpty || raw.length < 10) return raw;
+  try {
+    final date = DateTime.parse(raw);
+    return "${date.year}-${date.month.toString().padLeft(2,'0')}-${date.day.toString().padLeft(2,'0')} "
+           "${date.hour.toString().padLeft(2,'0')}:${date.minute.toString().padLeft(2,'0')}";
+  } catch (_) {
+    // If parsing fails, still do NOT try any index or substring!
+    return raw;
   }
+}
+
 
   @override
   Widget build(BuildContext context) {
@@ -102,6 +107,7 @@ class _InstructorDiscussionPageState extends State<DiscussionPage> {
         backgroundColor: Colors.black87,
         foregroundColor: Colors.white,
       ),
+      backgroundColor: Colors.black,
       body: StreamBuilder<List<Map<String, dynamic>>>(
         stream: _questionsStream,
         builder: (context, snapshot) {
@@ -111,12 +117,11 @@ class _InstructorDiscussionPageState extends State<DiscussionPage> {
           if (snapshot.hasError) {
             return Center(child: Text("Error: ${snapshot.error}"));
           }
-
           final questions = snapshot.data ?? [];
           if (questions.isEmpty) {
             return const Center(child: Text("No questions asked yet."));
           }
-
+     
           return ListView.builder(
             itemCount: questions.length,
             itemBuilder: (context, index) {
@@ -124,6 +129,7 @@ class _InstructorDiscussionPageState extends State<DiscussionPage> {
               final studentId = question['student_id']?.toString() ?? '';
               final answer = question['answer'] ?? '';
               final askedAt = formatDate(question['asked_at']);
+             print("DEBUG asked_at raw value: ${question['asked_at']}");
 
               return FutureBuilder<String>(
                 future: studentId.isNotEmpty

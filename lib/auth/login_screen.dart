@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:learning_app/instructor/instructor_screen.dart';
+import 'package:learning_app/screens/welcome_Instructor_screen.dart';
+import 'package:learning_app/screens/welcome_student_screen.dart';
 import 'package:learning_app/student/student_screen.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -17,51 +19,75 @@ class _LoginScreenState extends State<LoginScreen> {
   final _passwordController = TextEditingController();
   bool _loading = false;
 
+    @override
+  void initState() {
+    super.initState();
+    _emailController.clear();
+    _passwordController.clear();
+    Supabase.instance.client.auth.signOut();
+  }
+
   Future<void> _login() async {
     setState(() => _loading = true);
 
     try {
       final supabase = Supabase.instance.client;
 
-      // 🔑 Login with Supabase Auth
       final response = await supabase.auth.signInWithPassword(
         email: _emailController.text.trim().toLowerCase(),
         password: _passwordController.text.trim(),
       );
 
       final user = response.user;
-if (user != null) {
-  final prefs = await SharedPreferences.getInstance();
-  await prefs.setString("studentID", user.id);
-  final storedId = prefs.getString("studentID");
-  print("Stored studentID: $storedId");  // This should print your exact stored ID
-}
- else {
-  // Show error or prevent navigation
-  ScaffoldMessenger.of(context).showSnackBar(
-    const SnackBar(content: Text("Login failed: no user found")),
-  );
-  return;
-}
+      if (user == null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text("Login failed: no user found")),
+        );
+        return;
+      }
 
+      // Save to shared preferences if needed
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString("studentID", user.id);
 
-      // 🔎 Read metadata directly from Auth
-      final metadata = user.userMetadata;
-      final role = metadata?['role'] as String?;
+      // Try to get role from user metadata in Auth
+      String? role = user.userMetadata?['role'] as String?;
 
+      // If not present, try to get from profiles table
+      Map<String, dynamic>? profile = await supabase
+          .from('profiles')
+          .select()
+          .eq('id', user.id)
+          .maybeSingle();
+
+      // If no profile exists, create it (show username as email if nothing else)
+      if (profile == null) {
+        // If you have a stored username, use that. Otherwise, fallback to email.
+        String userName = _emailController.text.trim();
+        await supabase.from('profiles').upsert({
+          'id': user.id,
+          'name': userName,
+          'role': role ?? 'student',
+        });
+        profile = {
+          'name': userName,
+          'role': role ?? 'student',
+        };
+      }
+
+      // If role is still not set, use what is in profile
+      role ??= profile['role'] as String? ?? 'student';
+
+      // Navigate based on role
       if (role == "student") {
-        Navigator.push(
-          context,
-          MaterialPageRoute(builder: (_) => const StudentDashboard()),
-        );
+        Navigator.pushReplacement(
+            context, MaterialPageRoute(builder: (_) => WelcomeStudentScreen()));
       } else if (role == "instructor") {
-        Navigator.push(
-          context,
-          MaterialPageRoute(builder: (_) => InstructorPage()),
-        );
+        Navigator.pushReplacement(
+            context, MaterialPageRoute(builder: (_) => WelcomeInstructorScreen()));
       } else {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text("Role not found in metadata")),
+          const SnackBar(content: Text("Role not found! Contact admin.")),
         );
       }
     } on AuthException catch (e) {
@@ -76,11 +102,16 @@ if (user != null) {
       setState(() => _loading = false);
     }
   }
-
+  
+   @override
+  void dispose() {
+    _emailController.dispose();
+    _passwordController.dispose();
+    super.dispose();
+  }
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      
       body: Container(
         width: double.infinity,
         decoration: BoxDecoration(
@@ -93,127 +124,154 @@ if (user != null) {
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 36),
           child: Form(
-              child: SingleChildScrollView(
-                  child: ConstrainedBox(
-                  constraints: BoxConstraints(
-                         minHeight: MediaQuery.of(context).size.height, 
-    ),
+            child: SingleChildScrollView(
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  minHeight: MediaQuery.of(context).size.height,
+                ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.center,
                   children: [
-                    SizedBox(height: 40),
+                    const SizedBox(height: 40),
                     AppBar(
                       backgroundColor: Colors.transparent,
                       elevation: 0,
                       centerTitle: true,
                     ),
-                    SizedBox(height: 24),
-                    CircleAvatar(
+                    const SizedBox(height: 24),
+                    const CircleAvatar(
                       radius: 60,
+                      backgroundColor: Colors.white,
+                      // Use a placeholder or asset for demo image
                       backgroundImage: NetworkImage(
                           "https://imgs.search.brave.com/Q_rCWpJzDs2eN040OGCp3vrFRpVgqe0KMv-6_LRYqfM/rs:fit:500:0:1:0/g:ce/aHR0cHM6Ly9pMC53/cC5jb20vcGljanVt/Ym8uY29tL3dwLWNv/bnRlbnQvdXBsb2Fk/cy9hcnRpc3RpYy1o/aWdoLWZhc2hpb24t/cG9ydHJhaXQtb2Yt/YS13b21hbi13aXRo/LXN1bmdsYXNzZXMt/ZnJlZS1pbWFnZS5q/cGVnP3c9NjAwJnF1/YWxpdHk9ODA"),
-                      backgroundColor: Colors.white,
                     ),
-                    SizedBox(height: 40),
-                    Row(children: [Text("*Username", style: TextStyle(color: Color(0xFF66788A), fontWeight: FontWeight.w500, fontSize: 16))]),
-                    SizedBox(height: 8),
+                    const SizedBox(height: 40),
+                    Row(
+                        children: const [
+                          Text("*Username",
+                              style: TextStyle(
+                                  color: Color(0xFF66788A),
+                                  fontWeight: FontWeight.w500,
+                                  fontSize: 16))
+                        ]),
+                    const SizedBox(height: 8),
                     TextFormField(
                       controller: _emailController,
                       decoration: InputDecoration(
                         filled: true,
                         fillColor: Colors.white,
-                        hintText: "Enter your name",
+                        hintText: "Enter your email",
                         hintStyle: TextStyle(color: Colors.grey[500]),
                         border: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(16),
                           borderSide: BorderSide.none,
                         ),
-                        contentPadding: EdgeInsets.symmetric(vertical: 16, horizontal: 18),
+                        contentPadding:
+                            EdgeInsets.symmetric(vertical: 16, horizontal: 18),
                       ),
                       style: TextStyle(fontSize: 15),
                       validator: (value) {
-                        if (value!.isEmpty || value == "") {
-                          return ("Please Enter a Valid username");
+                        if (value == null || value.isEmpty) {
+                          return ("Please enter a valid email");
                         }
                         return null;
                       },
                     ),
-
-                    
-                    SizedBox(height: 28),
-                    Row(children: [Text("*Password", style: TextStyle(color: Color(0xFF66788A), fontWeight: FontWeight.w500, fontSize: 16))]),
-                    SizedBox(height: 8),
+                    const SizedBox(height: 28),
+                    Row(
+                        children: const [
+                          Text("*Password",
+                              style: TextStyle(
+                                  color: Color(0xFF66788A),
+                                  fontWeight: FontWeight.w500,
+                                  fontSize: 16))
+                        ]),
+                    const SizedBox(height: 8),
                     TextFormField(
                       controller: _passwordController,
                       obscureText: true,
                       decoration: InputDecoration(
                         filled: true,
                         fillColor: Colors.white,
-                        hintText: "Enter your Password",
+                        hintText: "Enter your password",
                         hintStyle: TextStyle(color: Colors.grey[500]),
                         border: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(16),
                           borderSide: BorderSide.none,
                         ),
-                        contentPadding: EdgeInsets.symmetric(vertical: 16, horizontal: 18),
+                        contentPadding:
+                            EdgeInsets.symmetric(vertical: 16, horizontal: 18),
                       ),
                       style: TextStyle(fontSize: 15),
                       validator: (value) {
-                        if (value!.isEmpty) {
-                          return "Please Enter a Valid Password";
-                        } else {
-                          if (value.length < 6) {
-                            return "Password must greater than 6 digits";
-                          }
-                          return null;
+                        if (value == null || value.isEmpty) {
+                          return "Please enter a valid password";
+                        } else if (value.length < 6) {
+                          return "Password must be at least 6 characters";
                         }
+                        return null;
                       },
                     ),
-
-                    SizedBox(height: 56),
+                    const SizedBox(height: 56),
                     ElevatedButton(
                       style: ElevatedButton.styleFrom(
                         backgroundColor: const Color.fromARGB(255, 27, 144, 150),
                         foregroundColor: Colors.white,
-                        padding: EdgeInsets.symmetric(horizontal: 160, vertical: 15),
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 160, vertical: 15),
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(16),
                         ),
                         elevation: 5,
                       ),
-                      onPressed:_loading ? null : _login,
-                      child: Text("Login", style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+                      onPressed: _loading ? null : _login,
+                      child: _loading
+                          ? const CircularProgressIndicator(
+                              color: Colors.white,
+                            )
+                          : const Text("Login",
+                              style: TextStyle(
+                                  fontSize: 20, fontWeight: FontWeight.bold)),
                     ),
-                    SizedBox(height: 150),
+                    const SizedBox(height: 150),
                     ElevatedButton(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: Colors.transparent,
-                    foregroundColor: Colors.orangeAccent,
-                    padding: const EdgeInsets.symmetric(horizontal: 120, vertical: 10),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(16),
-                      side:  BorderSide(color: Colors.orangeAccent),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: Colors.transparent,
+                        foregroundColor: Colors.orangeAccent,
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 120, vertical: 10),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(16),
+                          side: BorderSide(color: Colors.orangeAccent),
+                        ),
+                        elevation: 0,
+                      ),
+                      onPressed: () {
+                        setState(() {
+                          Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                  builder: (context) => const IntroScreen()));
+                        });
+                      },
+                      child: const Text(
+                        "Create new account",
+                        style: TextStyle(
+                            fontSize: 15, fontWeight: FontWeight.bold),
+                      ),
                     ),
-                    elevation: 0, // keep 0 for transparent background
-                  ),
-                  onPressed: () {setState(() {
-                    Navigator.push(context, MaterialPageRoute(builder: (context) => IntroScreen()));
-                  });},
-                  child: const Text(
-                    "Create new account",
-                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
-                  ),
-                ),
                   ],
                 ),
               ),
             ),
           ),
         ),
-      )
+      ),
     );
   }
 }
+
 class IntroScreen extends StatelessWidget {
   const IntroScreen({super.key});
 
@@ -226,7 +284,7 @@ class IntroScreen extends StatelessWidget {
         elevation: 0,
         leading: IconButton(
           icon: const Icon(Icons.arrow_back, color: Colors.white),
-          onPressed: () => Navigator.pop(context), // just pop back
+          onPressed: () => Navigator.pop(context),
         ),
         actions: [
           IconButton(
@@ -284,7 +342,8 @@ class IntroScreen extends StatelessWidget {
                 onPressed: () {
                   Navigator.pushReplacement(
                     context,
-                    MaterialPageRoute(builder: (context) => const RegisterScreen()),
+                    MaterialPageRoute(
+                        builder: (context) => const RegisterScreen()),
                   );
                 },
                 child: const Text(
